@@ -28,6 +28,13 @@ EasyRent/
 │   ├── authRoutes.js
 │   ├── vehicleRoutes.js
 │   └── bookingRoutes.js
+|
+|──photos/                      ← photos of all pages
+|   |──img1.png          
+|   |──img2.png
+|   |──img3.png
+|   |──img4.png
+|
 └── public/
     ├── index.html              ← Home page
     ├── signup.html
@@ -79,6 +86,21 @@ npm run dev
 Visit: **http://localhost:3000/index.html**
 
 ---
+
+## 📸 Screenshots
+
+### Home Page
+![Home](photos/img1.png)
+
+### Login Page
+![Login](photos/img2.png)
+
+### Dashboard - owner section
+![Dashboard](photos/img3.png)
+
+### Dashboard - user section
+![Dashboard](photos/img4.png)
+
 
 ## ✅ Features
 

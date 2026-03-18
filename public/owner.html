@@ -1,0 +1,304 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>EasyRent – Owner Dashboard</title>
+  <link rel="stylesheet" href="/css/style.css" />
+</head>
+<body>
+
+<nav class="navbar" id="main-nav"></nav>
+
+<div class="dash-wrap">
+
+  <!-- SIDEBAR -->
+  <aside class="sidebar">
+    <div class="sb-label">Menu</div>
+    <div class="sb-nav">
+      <div class="sb-link active" id="lnk-vehicles" onclick="show('vehicles')"><span class="sb-icon">🚗</span> My Vehicles</div>
+      <div class="sb-link"        id="lnk-add"      onclick="show('add')">     <span class="sb-icon">➕</span> Add Vehicle</div>
+      <div class="sb-link"        id="lnk-bookings" onclick="show('bookings')"><span class="sb-icon">📋</span> Bookings</div>
+    </div>
+    <div class="sb-label">Account</div>
+    <div class="sb-nav">
+      <div class="sb-link" onclick="logout()"><span class="sb-icon">🚪</span> Sign Out</div>
+    </div>
+  </aside>
+
+  <!-- MAIN -->
+  <main class="dash-main">
+
+    <!-- MY VEHICLES -->
+    <div class="dash-sec active" id="sec-vehicles">
+      <div class="flex-between mb-16" style="flex-wrap:wrap;gap:10px">
+        <div><h2 class="sec-title">My Vehicles</h2><p class="sec-sub">Manage your listings and track earnings.</p></div>
+        <button class="btn btn-primary" onclick="show('add')">+ Add Vehicle</button>
+      </div>
+      <div class="stats-row" id="owner-stats"></div>
+      <div id="v-grid" class="v-grid">
+        <div class="spin-wrap" style="grid-column:1/-1"><div class="spinner"></div></div>
+      </div>
+    </div>
+
+    <!-- ADD / EDIT VEHICLE -->
+    <div class="dash-sec" id="sec-add">
+      <h2 class="sec-title mb-16" id="form-title">Add New Vehicle</h2>
+      <div class="panel">
+        <div id="add-alert" class="alert"></div>
+        <input type="hidden" id="edit-id" />
+
+        <div class="form-row">
+          <div class="form-group"><label>Vehicle Name *</label><input type="text" id="v-name" class="form-control" placeholder="e.g. Honda Activa 6G" /></div>
+          <div class="form-group"><label>Brand *</label><input type="text" id="v-brand" class="form-control" placeholder="e.g. Honda" /></div>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label>Type *</label>
+            <select id="v-type" class="form-control">
+              <option value="car">🚗 Car</option>
+              <option value="bike">🏍️ Bike</option>
+              <option value="scooter">🛵 Scooter</option>
+            </select>
+          </div>
+          <div class="form-group"><label>Price Per Day (₹) *</label><input type="number" id="v-price" class="form-control" placeholder="e.g. 600" min="1" /></div>
+        </div>
+        <div class="form-group"><label>Location *</label><input type="text" id="v-loc" class="form-control" placeholder="e.g. Hyderabad, Telangana" /></div>
+        <div class="form-group"><label>Description</label><input type="text" id="v-desc" class="form-control" placeholder="Short description of condition, features…" /></div>
+
+        <div class="form-row">
+          <div class="form-group">
+            <label>Upload Image (max 5 MB)</label>
+            <div class="file-wrap">
+              <label class="file-label" id="file-lbl">📷 Click to choose image</label>
+              <input type="file" id="v-img-file" accept="image/*" onchange="onFileChange()" />
+            </div>
+          </div>
+          <div class="form-group">
+            <label>Or paste Image URL</label>
+            <input type="text" id="v-img-url" class="form-control" placeholder="https://…" />
+          </div>
+        </div>
+
+        <!-- Image preview -->
+        <div id="img-wrap" style="display:none;margin-bottom:16px">
+          <img id="img-prev" style="max-height:130px;border-radius:8px;border:1px solid var(--border)" />
+        </div>
+
+        <div class="form-group">
+          <label class="toggle-lbl">
+            <input type="checkbox" class="toggle-inp" id="v-avail" checked />
+            <div class="toggle-track"></div>
+            Available for booking
+          </label>
+        </div>
+
+        <div class="flex gap-8 mt-16">
+          <button class="btn btn-primary" id="save-btn" onclick="saveVehicle()">Save Vehicle</button>
+          <button class="btn btn-ghost" id="cancel-btn" style="display:none" onclick="resetForm()">Cancel Edit</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- BOOKINGS -->
+    <div class="dash-sec" id="sec-bookings">
+      <h2 class="sec-title mb-16">Incoming Bookings</h2>
+      <div id="o-bk-list" class="bk-list">
+        <div class="spin-wrap"><div class="spinner"></div></div>
+      </div>
+    </div>
+
+  </main>
+</div>
+
+<script src="/js/script.js"></script>
+<script>
+  window.addEventListener("DOMContentLoaded", () => {
+    if (!isLoggedIn()) { window.location.href = "/signin.html"; return; }
+    if (getUser()?.role !== "owner") { window.location.href = "/user.html"; return; }
+    renderNav("owner");
+    loadMyVehicles();
+  });
+
+  function show(name) {
+    document.querySelectorAll(".dash-sec").forEach(s => s.classList.remove("active"));
+    document.querySelectorAll(".sb-link").forEach(l => l.classList.remove("active"));
+    document.getElementById("sec-"+name).classList.add("active");
+    document.getElementById("lnk-"+name).classList.add("active");
+    if (name === "vehicles") loadMyVehicles();
+    if (name === "bookings") loadOwnerBookings();
+  }
+
+  // Load owner's vehicles + earnings stats
+  async function loadMyVehicles() {
+    const grid = document.getElementById("v-grid");
+    const stats = document.getElementById("owner-stats");
+    grid.innerHTML = `<div class="spin-wrap" style="grid-column:1/-1"><div class="spinner"></div></div>`;
+
+    const [vRes, bRes] = await Promise.all([getMyVehiclesApi(), ownerBookingsApi()]);
+    const vehicles = vRes?.ok ? (vRes.data.vehicles||[]) : [];
+    const bookings = bRes?.ok ? (bRes.data.bookings||[]) : [];
+
+    const avail    = vehicles.filter(v => v.isAvailable).length;
+    const earnings = bookings.filter(b => b.status!=="cancelled").reduce((s,b) => s+b.totalPrice, 0);
+    const active   = bookings.filter(b => b.status==="confirmed").length;
+
+    stats.innerHTML = `
+      <div class="stat-card"><div class="stat-icon">🚗</div><div class="stat-label">Vehicles</div><div class="stat-value">${vehicles.length}</div><div class="stat-sub">${avail} available</div></div>
+      <div class="stat-card"><div class="stat-icon">📋</div><div class="stat-label">Bookings</div><div class="stat-value">${bookings.length}</div><div class="stat-sub">${active} active</div></div>
+      <div class="stat-card"><div class="stat-icon">💰</div><div class="stat-label">Earnings</div><div class="stat-value" style="font-size:20px">${fmtPrice(earnings)}</div><div class="stat-sub">all time</div></div>
+    `;
+
+    if (!vehicles.length) {
+      grid.innerHTML = `<div class="empty" style="grid-column:1/-1"><div class="ei">🚗</div><h3>No vehicles yet</h3><p>Add your first vehicle to start earning.</p><button class="btn btn-primary" onclick="show('add')">+ Add Vehicle</button></div>`;
+      return;
+    }
+    grid.innerHTML = vehicles.map(v => buildCard(v, true)).join("");
+  }
+
+  // File picker preview
+  function onFileChange() {
+    const file = document.getElementById("v-img-file").files[0];
+    if (!file) return;
+    document.getElementById("file-lbl").textContent = "✅ " + file.name;
+    const reader = new FileReader();
+    reader.onload = e => {
+      document.getElementById("img-prev").src = e.target.result;
+      document.getElementById("img-wrap").style.display = "block";
+    };
+    reader.readAsDataURL(file);
+  }
+
+  // Save (add or update) vehicle
+  async function saveVehicle() {
+    const editId = document.getElementById("edit-id").value;
+    const name   = document.getElementById("v-name").value.trim();
+    const brand  = document.getElementById("v-brand").value.trim();
+    const price  = document.getElementById("v-price").value;
+    const loc    = document.getElementById("v-loc").value.trim();
+
+    if (!name||!brand||!price||!loc) { showAlert("add-alert","Please fill in all required (*) fields.","error"); return; }
+
+    // Use FormData so we can include the image file
+    const fd = new FormData();
+    fd.append("name",        name);
+    fd.append("brand",       brand);
+    fd.append("type",        document.getElementById("v-type").value);
+    fd.append("pricePerDay", price);
+    fd.append("location",    loc);
+    fd.append("description", document.getElementById("v-desc").value.trim());
+    fd.append("imageUrl",    document.getElementById("v-img-url").value.trim());
+    fd.append("isAvailable", document.getElementById("v-avail").checked);
+
+    const fileInput = document.getElementById("v-img-file");
+    if (fileInput.files[0]) fd.append("image", fileInput.files[0]);
+
+    setLoading("save-btn", true, "Save Vehicle");
+    const res = editId ? await updateVehicleApi(editId, fd) : await addVehicleApi(fd);
+    setLoading("save-btn", false, "Save Vehicle");
+
+    if (res?.ok) {
+      showAlert("add-alert", editId ? "✅ Vehicle updated!" : "✅ Vehicle added!", "success");
+      resetForm();
+      setTimeout(() => show("vehicles"), 1200);
+    } else {
+      showAlert("add-alert", res?.data?.message||"Failed to save.", "error");
+    }
+  }
+
+  // Populate form for editing (called from card button)
+  function openEdit(v) {
+    show("add");
+    document.getElementById("form-title").textContent   = "Edit Vehicle";
+    document.getElementById("edit-id").value            = v._id;
+    document.getElementById("v-name").value             = v.name;
+    document.getElementById("v-brand").value            = v.brand;
+    document.getElementById("v-type").value             = v.type;
+    document.getElementById("v-price").value            = v.pricePerDay;
+    document.getElementById("v-loc").value              = v.location;
+    document.getElementById("v-desc").value             = v.description||"";
+    document.getElementById("v-img-url").value          = (v.imageUrl&&!v.imageUrl.startsWith("/uploads/")) ? v.imageUrl : "";
+    document.getElementById("v-avail").checked          = v.isAvailable;
+    document.getElementById("save-btn").textContent     = "Update Vehicle";
+    document.getElementById("cancel-btn").style.display = "inline-flex";
+    if (v.imageUrl) {
+      document.getElementById("img-prev").src           = imgSrc(v.imageUrl);
+      document.getElementById("img-wrap").style.display = "block";
+    }
+  }
+
+  function resetForm() {
+    document.getElementById("form-title").textContent   = "Add New Vehicle";
+    document.getElementById("edit-id").value            = "";
+    ["v-name","v-brand","v-price","v-loc","v-desc","v-img-url"].forEach(i => document.getElementById(i).value="");
+    document.getElementById("v-type").value             = "car";
+    document.getElementById("v-avail").checked          = true;
+    document.getElementById("v-img-file").value         = "";
+    document.getElementById("file-lbl").textContent     = "📷 Click to choose image";
+    document.getElementById("img-wrap").style.display   = "none";
+    document.getElementById("save-btn").textContent     = "Save Vehicle";
+    document.getElementById("cancel-btn").style.display = "none";
+    document.getElementById("add-alert").className      = "alert";
+  }
+
+  // Delete vehicle
+  async function delVehicle(id) {
+    if (!confirm("Delete this vehicle? This cannot be undone.")) return;
+    const res = await deleteVehicleApi(id);
+    if (res?.ok) loadMyVehicles(); else alert(res?.data?.message||"Could not delete.");
+  }
+
+  // Load all bookings for owner's vehicles
+  async function loadOwnerBookings() {
+    const listEl = document.getElementById("o-bk-list");
+    listEl.innerHTML = `<div class="spin-wrap"><div class="spinner"></div></div>`;
+    const res = await ownerBookingsApi();
+    if (!res?.ok) { listEl.innerHTML = `<div class="empty"><div class="ei">⚠️</div><p>Could not load bookings.</p></div>`; return; }
+
+    const bks = res.data.bookings||[];
+    if (!bks.length) {
+      listEl.innerHTML = `<div class="empty"><div class="ei">📭</div><h3>No bookings yet</h3><p>Bookings from renters will appear here.</p></div>`;
+      return;
+    }
+
+    listEl.innerHTML = bks.map(b => {
+      const v   = b.vehicle||{};
+      const usr = b.user||{};
+      const src = imgSrc(v.imageUrl);
+      let btns = "";
+      if (b.status === "pending") {
+        btns = `<button class="btn btn-success btn-sm" onclick="doStatus('${b._id}','confirmed')">Confirm</button>
+                <button class="btn btn-danger btn-sm"  onclick="doStatus('${b._id}','cancelled')">Reject</button>`;
+      } else if (b.status === "confirmed") {
+        btns = `<button class="btn btn-dark btn-sm" onclick="doStatus('${b._id}','completed')">Complete</button>`;
+      }
+      return `
+        <div class="bk-card">
+          <div class="bk-thumb">${src ? `<img src="${src}" alt="${v.name}" onerror="this.parentElement.textContent='${vEmoji(v.type)}'">` : vEmoji(v.type)}</div>
+          <div class="bk-info">
+            <div class="bk-name">${v.name||"Vehicle"}</div>
+            <div class="bk-meta">
+              <span>👤 ${usr.name||"—"} (${usr.email||""})</span>
+              <span>📅 ${fmtDate(b.startDate)} → ${fmtDate(b.endDate)}</span>
+              <span>🗓 ${b.totalDays} day${b.totalDays>1?"s":""}</span>
+            </div>
+          </div>
+          <div class="bk-right">
+            <div class="bk-price">${fmtPrice(b.totalPrice)}</div>
+            <div class="bk-actions">
+              <span class="badge b-${b.status}">${b.status}</span>
+              ${btns}
+            </div>
+          </div>
+        </div>
+      `;
+    }).join("");
+  }
+
+  async function doStatus(id, status) {
+    const res = await updateStatusApi(id, status);
+    if (res?.ok) loadOwnerBookings(); else alert(res?.data?.message||"Could not update.");
+  }
+</script>
+</body>
+</html>

@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>EasyRent – My Dashboard</title>
+  <link rel="stylesheet" href="/css/style.css" />
+</head>
+<body>
+
+<nav class="navbar" id="main-nav"></nav>
+
+<div class="dash-wrap">
+
+  <!-- SIDEBAR -->
+  <aside class="sidebar">
+    <div class="sb-label">Menu</div>
+    <div class="sb-nav">
+      <div class="sb-link active" id="lnk-browse"   onclick="show('browse')">  <span class="sb-icon">🔍</span> Browse</div>
+      <div class="sb-link"        id="lnk-bookings" onclick="show('bookings')"><span class="sb-icon">📋</span> My Bookings</div>
+    </div>
+    <div class="sb-label">Account</div>
+    <div class="sb-nav">
+      <div class="sb-link" onclick="logout()"><span class="sb-icon">🚪</span> Sign Out</div>
+    </div>
+  </aside>
+
+  <!-- MAIN -->
+  <main class="dash-main">
+
+    <!-- BROWSE SECTION -->
+    <div class="dash-sec active" id="sec-browse">
+      <h2 class="sec-title mb-16">Browse Vehicles</h2>
+      <div class="search-bar">
+        <div class="search-input">
+          <span class="search-icon">🔍</span>
+          <input type="text" id="df-search" placeholder="Search…" oninput="loadBrowse()" />
+        </div>
+        <select id="df-type" onchange="loadBrowse()">
+          <option value="">All Types</option>
+          <option value="car">🚗 Car</option>
+          <option value="bike">🏍️ Bike</option>
+          <option value="scooter">🛵 Scooter</option>
+        </select>
+        <input type="number" id="df-max" placeholder="Max ₹/day" oninput="loadBrowse()" />
+      </div>
+      <div id="browse-grid" class="v-grid"></div>
+
+    <!-- BOOKINGS SECTION -->
+    <div class="dash-sec" id="sec-bookings">
+      <h2 class="sec-title mb-16">My Bookings</h2>
+      <div class="stats-row" id="bk-stats"></div>
+      <div id="bk-list" class="bk-list">
+        <div class="spin-wrap"><div class="spinner"></div></div>
+      </div>
+    </div>
+
+  </main>
+</div>
+
+<!-- BOOKING MODAL -->
+<div class="modal-overlay" id="book-modal">
+  <div class="modal">
+    <div class="modal-hdr">
+      <span class="modal-title" id="bm-name">Book Vehicle</span>
+      <button class="modal-close" onclick="closeBook()">✕</button>
+    </div>
+    <div id="bm-alert" class="alert"></div>
+    <div class="form-group"><label>Start Date</label><input type="date" class="form-control" id="bm-start" oninput="calcPrice()" /></div>
+    <div class="form-group"><label>End Date</label>  <input type="date" class="form-control" id="bm-end"   oninput="calcPrice()" /></div>
+    <div class="form-group"><label>Note (optional)</label><input type="text" class="form-control" id="bm-note" placeholder="e.g. Full tank please" /></div>
+    <div id="price-preview" class="price-box" style="display:none">
+      <div class="price-row"><span>Rate / day</span><span id="pp-rate">—</span></div>
+      <div class="price-row"><span>Days</span>      <span id="pp-days">—</span></div>
+      <div class="price-row total"><span>Total</span><span id="pp-total">—</span></div>
+    </div>
+    <button class="btn btn-primary btn-lg btn-block mt-12" id="bm-btn" onclick="submitBook()">Confirm Booking</button>
+  </div>
+</div>
+
+<!-- REVIEW MODAL -->
+<div class="modal-overlay" id="review-modal">
+  <div class="modal">
+    <div class="modal-hdr">
+      <span class="modal-title">Rate your experience</span>
+      <button class="modal-close" onclick="closeReview()">✕</button>
+    </div>
+    <div id="rv-alert" class="alert"></div>
+    <p class="t-muted t-sm mb-16" id="rv-vname"></p>
+    <div class="form-group">
+      <label>Your Rating</label>
+      <div class="star-input">
+        <input type="radio" name="rating" id="s5" value="5"><label for="s5">★</label>
+        <input type="radio" name="rating" id="s4" value="4"><label for="s4">★</label>
+        <input type="radio" name="rating" id="s3" value="3"><label for="s3">★</label>
+        <input type="radio" name="rating" id="s2" value="2"><label for="s2">★</label>
+        <input type="radio" name="rating" id="s1" value="1"><label for="s1">★</label>
+      </div>
+    </div>
+    <div class="form-group">
+      <label>Comment (optional)</label>
+      <input type="text" id="rv-comment" class="form-control" placeholder="Share your experience…" />
+    </div>
+    <input type="hidden" id="rv-vid" />
+    <input type="hidden" id="rv-bid" />
+    <button class="btn btn-primary btn-lg btn-block mt-8" id="rv-btn" onclick="submitReview()">Submit Review</button>
+  </div>
+</div>
+
+<script src="/js/script.js"></script>
+<script>
+  let activeVId = null, activePrice = 0;
+  const today = new Date().toISOString().split("T")[0];
+
+  window.addEventListener("DOMContentLoaded", async () => {
+    if (!isLoggedIn()) { window.location.href = "/signin.html"; return; }
+    if (getUser()?.role === "owner") { window.location.href = "/owner.html"; return; }
+    renderNav("user");
+    await loadBrowse();
+    document.getElementById("bm-start").min = today;
+    document.getElementById("bm-end").min   = today;
+});
+
+  // Switch sidebar sections
+  function show(name) {
+    document.querySelectorAll(".dash-sec").forEach(s => s.classList.remove("active"));
+    document.querySelectorAll(".sb-link").forEach(l => l.classList.remove("active"));
+    document.getElementById("sec-"+name).classList.add("active");
+    document.getElementById("lnk-"+name).classList.add("active");
+
+    if (name === "browse") setTimeout(loadBrowse, 50);
+    if (name === "bookings") loadBookings();
+  }
+
+  // Load vehicles for browse tab
+  async function loadBrowse() {
+    const f = {};
+    const s = document.getElementById("df-search").value.trim();
+    const t = document.getElementById("df-type").value;
+    const m = document.getElementById("df-max").value;
+    if (s) f.search   = s;
+    if (t) f.type     = t;
+    if (m) f.maxPrice = m;
+
+    const grid = document.getElementById("browse-grid");
+    grid.innerHTML = `<div class="spin-wrap" style="grid-column:1/-1"><div class="spinner"></div></div>`;
+    const res = await getVehiclesApi(f);
+    if (!res?.ok) { grid.innerHTML = `<div class="empty" style="grid-column:1/-1"><div class="ei">⚠️</div><p>Could not load vehicles.</p></div>`; return; }
+    const veh = (res.data.vehicles||[]);
+    grid.innerHTML = veh.length
+      ? veh.map(v => buildCard(v)).join("")
+      : `<div class="empty" style="grid-column:1/-1"><div class="ei">🚗</div><h3>No vehicles found</h3><p>Try different filters.</p></div>`;
+  }
+
+  // Load user's booking history
+  async function loadBookings() {
+    const listEl  = document.getElementById("bk-list");
+    const statsEl = document.getElementById("bk-stats");
+    listEl.innerHTML = `<div class="spin-wrap"><div class="spinner"></div></div>`;
+    const res = await userBookingsApi();
+    if (!res?.ok) { listEl.innerHTML = `<div class="empty"><div class="ei">⚠️</div><p>Could not load bookings.</p></div>`; return; }
+
+    const bks = res.data.bookings || [];
+    const c = {pending:0, confirmed:0, completed:0, cancelled:0};
+    let spent = 0;
+    bks.forEach(b => { c[b.status]++; if (b.status !== "cancelled") spent += b.totalPrice; });
+
+    statsEl.innerHTML = `
+      <div class="stat-card"><div class="stat-icon">📋</div><div class="stat-label">Total</div><div class="stat-value">${bks.length}</div></div>
+      <div class="stat-card"><div class="stat-icon">⏳</div><div class="stat-label">Pending</div><div class="stat-value">${c.pending}</div></div>
+      <div class="stat-card"><div class="stat-icon">✅</div><div class="stat-label">Confirmed</div><div class="stat-value">${c.confirmed}</div></div>
+      <div class="stat-card"><div class="stat-icon">💰</div><div class="stat-label">Total Spent</div><div class="stat-value" style="font-size:20px">${fmtPrice(spent)}</div></div>
+    `;
+
+    if (!bks.length) {
+      listEl.innerHTML = `<div class="empty"><div class="ei">📋</div><h3>No bookings yet</h3><p>Browse vehicles to make your first booking.</p><button class="btn btn-primary" onclick="show('browse')">Browse</button></div>`;
+      return;
+    }
+
+    listEl.innerHTML = bks.map(b => {
+      const v = b.vehicle || {};
+      const src = imgSrc(v.imageUrl);
+      const canCancel = b.status === "pending" || b.status === "confirmed";
+      const canReview = b.status === "completed" && !b.reviewed;
+      return `
+        <div class="bk-card">
+          <div class="bk-thumb">${src ? `<img src="${src}" alt="${v.name}" onerror="this.parentElement.textContent='${vEmoji(v.type)}'">` : vEmoji(v.type)}</div>
+          <div class="bk-info">
+            <div class="bk-name">${v.name||"Vehicle"}</div>
+            <div class="bk-meta">
+              <span>📅 ${fmtDate(b.startDate)} → ${fmtDate(b.endDate)}</span>
+              <span>🗓 ${b.totalDays} day${b.totalDays>1?"s":""}</span>
+              <span>📍 ${v.location||"—"}</span>
+            </div>
+          </div>
+          <div class="bk-right">
+            <div class="bk-price">${fmtPrice(b.totalPrice)}</div>
+            <div class="bk-actions">
+              <span class="badge b-${b.status}">${b.status}</span>
+              ${canCancel ? `<button class="btn btn-danger btn-sm" onclick="doCancel('${b._id}')">Cancel</button>` : ""}
+              ${canReview ? `<button class="btn btn-success btn-sm" onclick="openReview('${v._id||b.vehicle}','${(v.name||"Vehicle").replace(/'/g,"&#39;")}','${b._id}')">Rate ★</button>` : ""}
+            </div>
+          </div>
+        </div>
+      `;
+    }).join("");
+  }
+
+  async function doCancel(id) {
+    if (!confirm("Cancel this booking?")) return;
+    const res = await cancelBookingApi(id);
+    if (res?.ok) loadBookings(); else alert(res?.data?.message||"Failed to cancel.");
+  }
+
+  // Booking modal
+  function openBook(id, name, price) {
+    activeVId = id; activePrice = price;
+    document.getElementById("bm-name").textContent = name;
+    ["bm-start","bm-end","bm-note"].forEach(i => document.getElementById(i).value = "");
+    document.getElementById("price-preview").style.display = "none";
+    document.getElementById("bm-alert").className = "alert";
+    document.getElementById("book-modal").classList.add("open");
+  }
+
+  function closeBook() { document.getElementById("book-modal").classList.remove("open"); }
+
+  function calcPrice() {
+    const s = document.getElementById("bm-start").value, e = document.getElementById("bm-end").value;
+    const box = document.getElementById("price-preview");
+    if (!s||!e) { box.style.display="none"; return; }
+    const days = Math.ceil((new Date(e)-new Date(s))/86400000);
+    if (days<1) { box.style.display="none"; return; }
+    document.getElementById("pp-rate").textContent  = fmtPrice(activePrice);
+    document.getElementById("pp-days").textContent  = `${days} day${days>1?"s":""}`;
+    document.getElementById("pp-total").textContent = fmtPrice(days*activePrice);
+    box.style.display = "block";
+  }
+
+  async function submitBook() {
+    const s = document.getElementById("bm-start").value, e = document.getElementById("bm-end").value;
+    if (!s||!e) { showAlert("bm-alert","Select both dates.","error"); return; }
+    setLoading("bm-btn", true, "Confirm Booking");
+    const res = await createBookingApi(activeVId, s, e, document.getElementById("bm-note").value);
+    setLoading("bm-btn", false, "Confirm Booking");
+    if (res?.ok) {
+      showAlert("bm-alert","✅ Booking created! Waiting for owner confirmation.","success");
+      setTimeout(closeBook, 2000);
+    } else {
+      showAlert("bm-alert", res?.data?.message||"Booking failed.", "error");
+    }
+  }
+
+  // Review modal
+  function openReview(vid, vname, bid) {
+    document.getElementById("rv-vid").value = vid;
+    document.getElementById("rv-bid").value = bid;
+    document.getElementById("rv-vname").textContent = "Reviewing: " + vname;
+    document.getElementById("rv-comment").value = "";
+    document.getElementById("rv-alert").className = "alert";
+    document.querySelectorAll('input[name="rating"]').forEach(r => r.checked = false);
+    document.getElementById("review-modal").classList.add("open");
+  }
+
+  function closeReview() { document.getElementById("review-modal").classList.remove("open"); }
+
+  async function submitReview() {
+    const vid     = document.getElementById("rv-vid").value;
+    const bid     = document.getElementById("rv-bid").value;
+    const rating  = document.querySelector('input[name="rating"]:checked')?.value;
+    const comment = document.getElementById("rv-comment").value.trim();
+    if (!rating) { showAlert("rv-alert","Please select a star rating.","error"); return; }
+    setLoading("rv-btn", true, "Submit Review");
+    const res = await addReviewApi(vid, { rating: Number(rating), comment, bookingId: bid });
+    setLoading("rv-btn", false, "Submit Review");
+    if (res?.ok) {
+      showAlert("rv-alert","✅ Review submitted! Thank you.","success");
+      setTimeout(() => { closeReview(); loadBookings(); }, 1800);
+    } else {
+      showAlert("rv-alert", res?.data?.message||"Review failed.", "error");
+    }
+  }
+
+  document.getElementById("book-modal").addEventListener("click",   e => { if(e.target===e.currentTarget) closeBook(); });
+  document.getElementById("review-modal").addEventListener("click",  e => { if(e.target===e.currentTarget) closeReview(); });
+</script>
+</body>
+</html>

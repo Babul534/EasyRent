@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>EasyRent – Browse Vehicles</title>
+  <link rel="stylesheet" href="/css/style.css" />
+</head>
+<body>
+
+<nav class="navbar" id="main-nav"></nav>
+
+<!-- HERO -->
+<section class="hero">
+  <div class="hero-inner">
+    <div class="hero-tag">🚗 Vehicle Rental Made Easy</div>
+    <h1>Find your perfect <span class="ac">ride today</span></h1>
+    <p>Browse cars, bikes, and scooters from verified owners.<br>Book in minutes at the best daily rates.</p>
+    <div class="hero-btns">
+      <a href="#browse" class="btn btn-primary btn-lg">Browse Vehicles</a>
+      <a href="/signup.html?role=owner" class="btn btn-lg" style="background:rgba(255,255,255,.1);color:#fff;border:1.5px solid rgba(255,255,255,.25)">List Your Vehicle</a>
+    </div>
+  </div>
+</section>
+
+<!-- BROWSE SECTION -->
+<div class="wrap">
+  <section class="section" id="browse">
+
+    <div class="flex-between mb-16" style="flex-wrap:wrap;gap:10px">
+      <div>
+        <h2 class="sec-title">Available Vehicles</h2>
+        <p class="sec-sub">Browse and book from owners near you.</p>
+      </div>
+      <span id="result-count" class="t-sm t-muted"></span>
+    </div>
+
+    <!-- Search & Filter Bar -->
+    <div class="search-bar">
+      <div class="search-input">
+        <span class="search-icon">🔍</span>
+        <input type="text" id="f-search" placeholder="Search by name or brand…" oninput="loadVehicles()" />
+      </div>
+      <select id="f-type" onchange="loadVehicles()">
+        <option value="">All Types</option>
+        <option value="car">🚗 Car</option>
+        <option value="bike">🏍️ Bike</option>
+        <option value="scooter">🛵 Scooter</option>
+      </select>
+      <input type="number" id="f-min" placeholder="Min ₹/day" oninput="loadVehicles()" />
+      <input type="number" id="f-max" placeholder="Max ₹/day" oninput="loadVehicles()" />
+      <select id="f-sort" onchange="loadVehicles()">
+        <option value="">Sort: Newest</option>
+        <option value="price_asc">Price ↑</option>
+        <option value="price_desc">Price ↓</option>
+        <option value="rating_desc">Top Rated</option>
+      </select>
+      <button class="btn btn-ghost btn-sm" onclick="clearFilters()">Clear</button>
+    </div>
+
+    <div id="v-grid" class="v-grid">
+      <div class="spin-wrap" style="grid-column:1/-1"><div class="spinner"></div></div>
+    </div>
+
+  </section>
+</div>
+
+<!-- BOOKING MODAL -->
+<div class="modal-overlay" id="book-modal">
+  <div class="modal">
+    <div class="modal-hdr">
+      <span class="modal-title" id="bm-name">Book Vehicle</span>
+      <button class="modal-close" onclick="closeBook()">✕</button>
+    </div>
+    <div id="bm-alert" class="alert"></div>
+    <div class="form-group">
+      <label>Start Date</label>
+      <input type="date" class="form-control" id="bm-start" oninput="calcPrice()" />
+    </div>
+    <div class="form-group">
+      <label>End Date</label>
+      <input type="date" class="form-control" id="bm-end" oninput="calcPrice()" />
+    </div>
+    <div class="form-group">
+      <label>Note for owner (optional)</label>
+      <input type="text" class="form-control" id="bm-note" placeholder="e.g. Full tank please" />
+    </div>
+    <div id="price-preview" class="price-box" style="display:none">
+      <div class="price-row"><span>Rate / day</span><span id="pp-rate">—</span></div>
+      <div class="price-row"><span>Days</span>      <span id="pp-days">—</span></div>
+      <div class="price-row total"><span>Total</span><span id="pp-total">—</span></div>
+    </div>
+    <button class="btn btn-primary btn-lg btn-block mt-12" id="bm-btn" onclick="submitBook()">
+      Confirm Booking
+    </button>
+  </div>
+</div>
+
+<footer class="footer">
+  <strong>Easy<span class="ac">Rent</span></strong> &nbsp;·&nbsp; Student Project &nbsp;·&nbsp; © 2026
+</footer>
+
+<script src="/js/script.js"></script>
+<script>
+  let activeVId = null, activePrice = 0;
+  const today = new Date().toISOString().split("T")[0];
+
+  document.addEventListener("DOMContentLoaded", () => {
+    renderNav("home");
+    loadVehicles();
+    document.getElementById("bm-start").min = today;
+    document.getElementById("bm-end").min   = today;
+  });
+
+  async function loadVehicles() {
+    const f = {};
+    const s  = document.getElementById("f-search").value.trim();
+    const t  = document.getElementById("f-type").value;
+    const mn = document.getElementById("f-min").value;
+    const mx = document.getElementById("f-max").value;
+    const so = document.getElementById("f-sort").value;
+    if (s)  f.search   = s;
+    if (t)  f.type     = t;
+    if (mn) f.minPrice = mn;
+    if (mx) f.maxPrice = mx;
+    if (so) f.sort     = so;
+
+    const grid = document.getElementById("v-grid");
+    grid.innerHTML = `<div class="spin-wrap" style="grid-column:1/-1"><div class="spinner"></div></div>`;
+    const res = await getVehiclesApi(f);
+
+    if (!res?.ok) {
+      grid.innerHTML = `<div class="empty" style="grid-column:1/-1"><div class="ei">⚠️</div><p>${res?.data?.message||"Cannot reach server. Make sure the backend is running."}</p></div>`;
+      return;
+    }
+
+    const vehicles = (res.data.vehicles||[]).filter(v => v.isAvailable);
+    document.getElementById("result-count").textContent = `${vehicles.length} vehicle${vehicles.length!==1?"s":""} found`;
+
+    grid.innerHTML = vehicles.length
+      ? vehicles.map(v => buildCard(v)).join("")
+      : `<div class="empty" style="grid-column:1/-1"><div class="ei">🚗</div><h3>No vehicles found</h3><p>Try different filters.</p></div>`;
+  }
+
+  function clearFilters() {
+    ["f-search","f-type","f-min","f-max","f-sort"].forEach(id => document.getElementById(id).value = "");
+    loadVehicles();
+  }
+
+  // Booking modal
+  function openBook(id, name, price) {
+    activeVId = id; activePrice = price;
+    document.getElementById("bm-name").textContent = name;
+    ["bm-start","bm-end","bm-note"].forEach(i => document.getElementById(i).value = "");
+    document.getElementById("price-preview").style.display = "none";
+    document.getElementById("bm-alert").className = "alert";
+    document.getElementById("book-modal").classList.add("open");
+  }
+
+  function closeBook() { document.getElementById("book-modal").classList.remove("open"); }
+
+  function calcPrice() {
+    const s = document.getElementById("bm-start").value;
+    const e = document.getElementById("bm-end").value;
+    const box = document.getElementById("price-preview");
+    if (!s || !e) { box.style.display="none"; return; }
+    const days = Math.ceil((new Date(e)-new Date(s))/86400000);
+    if (days < 1) { box.style.display="none"; return; }
+    document.getElementById("pp-rate").textContent  = fmtPrice(activePrice);
+    document.getElementById("pp-days").textContent  = `${days} day${days>1?"s":""}`;
+    document.getElementById("pp-total").textContent = fmtPrice(days * activePrice);
+    box.style.display = "block";
+  }
+
+  async function submitBook() {
+    const s = document.getElementById("bm-start").value;
+    const e = document.getElementById("bm-end").value;
+    if (!s || !e) { showAlert("bm-alert","Select both dates.","error"); return; }
+    setLoading("bm-btn", true, "Confirm Booking");
+    const res = await createBookingApi(activeVId, s, e, document.getElementById("bm-note").value);
+    setLoading("bm-btn", false, "Confirm Booking");
+    if (res?.ok) {
+      showAlert("bm-alert","✅ Booking created! Waiting for owner confirmation.","success");
+      setTimeout(closeBook, 2200);
+    } else {
+      showAlert("bm-alert", res?.data?.message||"Booking failed.", "error");
+    }
+  }
+
+  document.getElementById("book-modal").addEventListener("click", e => { if(e.target===e.currentTarget) closeBook(); });
+</script>
+</body>
+</html>

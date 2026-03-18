@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>EasyRent – Sign Up</title>
+  <link rel="stylesheet" href="/css/style.css" />
+</head>
+<body>
+<div class="auth-page">
+
+  <!-- Left visual panel -->
+  <div class="auth-visual">
+    <div class="auth-visual-inner">
+      <span class="auth-visual-icon">🚗</span>
+      <h2>Start renting in minutes</h2>
+      <p>Join thousands who rent vehicles every day on EasyRent.</p>
+    </div>
+  </div>
+
+  <!-- Right form -->
+  <div class="auth-side">
+    <div class="auth-card">
+      <a href="/index.html" class="auth-logo">
+        <div class="auth-logo-box">🚗</div>Easy<span>Rent</span>
+      </a>
+      <h2>Create account</h2>
+      <p class="sub">Join EasyRent as a renter or vehicle owner.</p>
+
+      <div id="alert" class="alert"></div>
+
+      <div class="form-group">
+        <label>Full Name</label>
+        <input type="text" id="name" class="form-control" placeholder="Ravi Kumar" />
+      </div>
+      <div class="form-group">
+        <label>Email Address</label>
+        <input type="email" id="email" class="form-control" placeholder="ravi@gmail.com" />
+      </div>
+      <div class="form-group">
+        <label>Password</label>
+        <input type="password" id="password" class="form-control" placeholder="Min 6 characters" />
+      </div>
+      <div class="form-group">
+        <label>I want to</label>
+        <div class="role-grid">
+          <div class="role-opt">
+            <input type="radio" name="role" id="r-user" value="user" checked />
+            <label class="role-lbl" for="r-user"><span class="ri">🔍</span>Rent a Vehicle</label>
+          </div>
+          <div class="role-opt">
+            <input type="radio" name="role" id="r-owner" value="owner" />
+            <label class="role-lbl" for="r-owner"><span class="ri">🚗</span>List my Vehicle</label>
+          </div>
+        </div>
+      </div>
+
+      <button class="btn btn-primary btn-lg btn-block mt-8" id="signup-btn" onclick="handleSignup()">
+        Create Account
+      </button>
+      <div class="auth-footer">Already have an account? <a href="/signin.html">Sign In</a></div>
+    </div>
+  </div>
+</div>
+
+<script src="/js/script.js"></script>
+<script>
+  window.addEventListener("DOMContentLoaded", () => {
+    if (isLoggedIn()) {
+      window.location.href = getUser()?.role==="owner" ? "/owner.html" : "/user.html";
+    }
+    const p = new URLSearchParams(window.location.search);
+    if (p.get("role") === "owner") document.getElementById("r-owner").checked = true;
+  });
+
+  async function handleSignup() {
+    const name     = document.getElementById("name").value.trim();
+    const email    = document.getElementById("email").value.trim();
+    const password = document.getElementById("password").value;
+    const role     = document.querySelector('input[name="role"]:checked').value;
+
+    if (!name||!email||!password) { showAlert("alert","Please fill in all fields.","error"); return; }
+    if (password.length < 6)      { showAlert("alert","Password must be at least 6 characters.","error"); return; }
+
+    setLoading("signup-btn", true, "Create Account");
+    const res = await signupApi(name, email, password, role);
+    setLoading("signup-btn", false, "Create Account");
+
+    if (res?.ok) {
+      saveAuth(res.data.token, res.data.user);
+      showAlert("alert","Account created! Redirecting…","success");
+      setTimeout(() => window.location.href = role==="owner" ? "/owner.html" : "/user.html", 900);
+    } else {
+      showAlert("alert", res?.data?.message||"Signup failed.", "error");
+    }
+  }
+
+  document.addEventListener("keydown", e => { if(e.key==="Enter") handleSignup(); });
+</script>
+</body>
+</html>
